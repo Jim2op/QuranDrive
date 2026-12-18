@@ -3,6 +3,7 @@ import {
   BackHandler,
   PermissionsAndroid,
   Platform,
+  Pressable,
   StatusBar,
   StyleSheet,
   Text,
@@ -33,17 +34,15 @@ import {
   useNavigation,
   type Navigation,
   type Route,
+  type Tab,
 } from './navigation';
 import { Bookmarks } from './screens/Bookmarks';
-import { Home } from './screens/Home';
+import { Quran } from './screens/Quran';
+import { QuranSettings } from './screens/QuranSettings';
 import { Reciter } from './screens/Reciter';
 import { ReciterPicker } from './screens/ReciterPicker';
-import { Reciters } from './screens/Reciters';
-import { Stations } from './screens/Stations';
-import { TranslationAudio } from './screens/TranslationAudio';
 import { Surah } from './screens/Surah';
-import { SurahList } from './screens/SurahList';
-import { Translations } from './screens/Translations';
+import { TranslationAudio } from './screens/TranslationAudio';
 import { colours } from './theme';
 
 /** Companion phone app: reading, bookmarks, translations and downloads. The car uses src/car. */
@@ -56,20 +55,50 @@ const loadCatalog = async () => {
   return { chapters, recitations };
 };
 
+const TABS: { id: Tab; title: string; root: Route }[] = [
+  { id: 'quran', title: 'Quran', root: { name: 'quran' } },
+  { id: 'bookmarks', title: 'Bookmarks', root: { name: 'bookmarks' } },
+];
+
+type Stacks = Record<Tab, Route[]>;
+const firstStacks = (): Stacks => ({
+  quran: [{ name: 'quran' }],
+  bookmarks: [{ name: 'bookmarks' }],
+});
+
 export default function App() {
-  const [stack, setStack] = useState<Route[]>([{ name: 'home' }]);
+  const [tab, setTab] = useState<Tab>('quran');
+  // Each tab keeps its own screens, so switching tabs returns to where you were.
+  const [stacks, setStacks] = useState<Stacks>(firstStacks);
+  const stack = stacks[tab];
   const { data, failed, reload } = useLoad(loadCatalog);
 
   const navigation = useMemo<Navigation>(
     () => ({
-      push: route => setStack(current => [...current, route]),
+      push: (route, target = tab) => {
+        setTab(target);
+        setStacks(current => ({
+          ...current,
+          [target]: [...current[target], route],
+        }));
+      },
       back: () =>
-        setStack(current =>
-          current.length > 1 ? current.slice(0, -1) : current,
-        ),
+        setStacks(current => ({
+          ...current,
+          [tab]:
+            current[tab].length > 1 ? current[tab].slice(0, -1) : current[tab],
+        })),
+      canGoBack: stack.length > 1,
     }),
-    [],
+    [tab, stack.length],
   );
+
+  /** Tapping the tab you are on goes back to its first screen. */
+  const selectTab = (next: Tab) => {
+    if (next === tab)
+      setStacks(current => ({ ...current, [next]: current[next].slice(0, 1) }));
+    setTab(next);
+  };
 
   useEffect(() => {
     attempt(ensurePlayer());
@@ -105,9 +134,33 @@ export default function App() {
           <CatalogContext.Provider value={data}>
             <NavigationContext.Provider value={navigation}>
               <View style={styles.content}>
-                <Screen key={stack.length} route={route} />
+                <Screen key={`${tab}:${stack.length}`} route={route} />
               </View>
               <Player />
+              <View style={styles.tabs} accessibilityRole="tablist">
+                {TABS.map(item => {
+                  const selected = item.id === tab;
+                  return (
+                    <Pressable
+                      key={item.id}
+                      style={[styles.tab, selected && styles.tabSelected]}
+                      onPress={() => selectTab(item.id)}
+                      accessibilityRole="tab"
+                      accessibilityLabel={item.title}
+                      accessibilityState={{ selected }}
+                    >
+                      <Text
+                        style={[
+                          styles.tabText,
+                          selected && styles.tabTextSelected,
+                        ]}
+                      >
+                        {item.title}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
             </NavigationContext.Provider>
           </CatalogContext.Provider>
         ) : (
@@ -120,24 +173,18 @@ export default function App() {
 
 function Screen({ route }: { route: Route }) {
   switch (route.name) {
-    case 'home':
-      return <Home />;
-    case 'surahs':
-      return <SurahList />;
+    case 'quran':
+      return <Quran />;
+    case 'bookmarks':
+      return <Bookmarks />;
+    case 'settings':
+      return <QuranSettings open={route.open} />;
     case 'surah':
       return <Surah surahId={route.surahId} ayah={route.ayah} />;
     case 'pickReciter':
       return <ReciterPicker surahId={route.surahId} />;
-    case 'reciters':
-      return <Reciters />;
     case 'reciter':
       return <Reciter recitationId={route.recitationId} />;
-    case 'bookmarks':
-      return <Bookmarks />;
-    case 'translations':
-      return <Translations />;
-    case 'stations':
-      return <Stations />;
     case 'translationAudio':
       return <TranslationAudio audioId={route.audioId} />;
   }
@@ -161,7 +208,7 @@ function Player() {
         <Text
           style={shared.title}
           numberOfLines={1}
-          onPress={() => push({ name: 'stations' })}
+          onPress={() => push({ name: 'settings', open: 'audio' }, 'quran')}
         >
           {track.title}
         </Text>
@@ -184,7 +231,7 @@ function Player() {
           style={shared.title}
           numberOfLines={1}
           onPress={() =>
-            push({ name: 'surah', surahId: track.surahId as number })
+            push({ name: 'surah', surahId: track.surahId as number }, 'quran')
           }
         >
           {track.title}
@@ -231,6 +278,23 @@ const styles = StyleSheet.create({
     borderTopWidth: 1,
     borderTopColor: colours.border,
   },
+  tabs: {
+    flexDirection: 'row',
+    backgroundColor: colours.background,
+    borderTopWidth: 1,
+    borderTopColor: colours.border,
+  },
+  tab: {
+    flex: 1,
+    minHeight: 60,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderTopWidth: 3,
+    borderTopColor: 'transparent',
+  },
+  tabSelected: { borderTopColor: colours.accent },
+  tabText: { color: colours.muted, fontSize: 18, fontWeight: '700' },
+  tabTextSelected: { color: colours.accent },
   controls: {
     flexDirection: 'row',
     justifyContent: 'space-between',

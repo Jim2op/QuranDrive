@@ -71,16 +71,22 @@ export interface MenuItem {
   group?: string;
 }
 
+/** The car's two tabs, as on the phone. */
+export const TABS = [
+  { id: 'quran', title: 'Quran' },
+  { id: 'bookmarks', title: 'Bookmarks' },
+] as const;
+
 export async function getMenu(id: string): Promise<MenuItem[]> {
-  if (id === 'root') return home();
+  if (id === 'root')
+    return TABS.map(tab => ({ id: tab.id, title: tab.title, playable: false }));
+  if (id === 'quran') return quranTab();
   if (id === 'recent') return resumeItem();
   if (id === 'surahs') return allSurahs();
   if (id === 'reciters') return allReciters();
   if (id === 'bookmarks') return bookmarked();
   if (id === 'downloads') return downloadedReciters();
   if (id === 'stations') return translationAudioMenu();
-  if (id === 'more')
-    return (await home()).filter(item => !item.playable).slice(3);
   if (id.startsWith('search/'))
     return searchResults(id.slice('search/'.length));
   const surah = parseSurahId(id);
@@ -130,33 +136,28 @@ export async function playSearch(query: string): Promise<void> {
   await play(first.id);
 }
 
-async function home(): Promise<MenuItem[]> {
+/**
+ * The Quran tab: Resume, then reciters, translation audio and downloads, then every surah. A surah
+ * opens its reciters, so any surah plays in two taps.
+ */
+async function quranTab(): Promise<MenuItem[]> {
   await Promise.all([loadDownloads(), loadTranslationDownloads()]);
+  const browse = 'Reciters & translation';
   return [
     ...(await resumeItem()),
-    {
-      id: 'surahs',
-      title: 'Surahs',
-      subtitle: 'Choose a surah, then a reciter',
-      playable: false,
-    },
     {
       id: 'reciters',
       title: 'Reciters',
       subtitle: 'Choose a reciter, then a surah',
       playable: false,
-    },
-    {
-      id: 'bookmarks',
-      title: 'Bookmarks',
-      subtitle: 'Saved ayahs, surahs and reciters',
-      playable: false,
+      group: browse,
     },
     {
       id: 'stations',
       title: 'Translation audio',
       subtitle: 'Translations of the meanings, read aloud',
       playable: false,
+      group: browse,
     },
     ...(Object.keys(downloads.get()).length +
       Object.keys(translationDownloads.get()).length >
@@ -167,9 +168,11 @@ async function home(): Promise<MenuItem[]> {
             title: 'Downloaded',
             subtitle: 'Plays without signal',
             playable: false,
+            group: browse,
           },
         ]
       : []),
+    ...(await allSurahs()).map(item => ({ ...item, group: 'Surahs' })),
   ];
 }
 

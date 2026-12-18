@@ -3,6 +3,7 @@ import {
   CarPlay,
   ListTemplate,
   NowPlayingTemplate,
+  TabBarTemplate,
   type ListSection,
 } from 'react-native-carplay';
 import { downloads } from '../offline/downloads';
@@ -12,9 +13,17 @@ import { savePosition } from '../player/playback';
 import { resumePoint } from '../player/resumeStore';
 import { bookmarks } from '../storage/bookmarks';
 import { favourites } from '../storage/favourites';
-import { getMenu, play, type MenuItem } from './menu';
+import { getMenu, play, TABS, type MenuItem } from './menu';
 
-/** CarPlay: one ListTemplate per menu in menu.ts, and the system NowPlayingTemplate. */
+/**
+ * CarPlay: a tab bar with Quran and Bookmarks, one ListTemplate per menu in menu.ts, and the
+ * system NowPlayingTemplate.
+ */
+
+const TAB_ICONS: Record<string, string> = {
+  quran: 'book',
+  bookmarks: 'bookmark',
+};
 
 const RETRY_ID = 'retry';
 
@@ -26,6 +35,7 @@ interface Screen {
 /** Reused between visits: react-native-carplay never releases a template or its listeners. */
 const screens = new Map<string, Screen>();
 let nowPlaying: NowPlayingTemplate | undefined;
+let rootTemplate: TabBarTemplate | undefined;
 
 function getScreen(menuId: string, title: string): Screen {
   const existing = screens.get(menuId);
@@ -58,7 +68,9 @@ function getScreen(menuId: string, title: string): Screen {
     title,
     sections: [],
     emptyViewTitleVariants: ['Loading…'],
-    backButtonHidden: menuId === 'root',
+    backButtonHidden: menuId in TAB_ICONS,
+    tabTitle: menuId in TAB_ICONS ? title : undefined,
+    tabSystemImageName: TAB_ICONS[menuId],
     // CarPlay shows a spinner on the row until this settles, so it must never reject.
     async onItemSelect({ index }) {
       const item = items[index];
@@ -134,8 +146,7 @@ function showError() {
 export function registerCar() {
   const refreshHome = () => {
     if (!CarPlay.connected) return;
-    getScreen('root', 'Home').refresh();
-    screens.get('bookmarks')?.refresh();
+    TABS.forEach(tab => screens.get(tab.id)?.refresh());
   };
   resumePoint.subscribe(refreshHome);
   favourites.subscribe(refreshHome);
@@ -145,10 +156,14 @@ export function registerCar() {
 
   const onConnect = () => {
     ensurePlayer().catch(error => console.warn('[carplay]', error));
-    const home = getScreen('root', 'Home');
-    CarPlay.setRootTemplate(home.template, false);
+    const tabs = TABS.map(tab => getScreen(tab.id, tab.title));
+    rootTemplate ??= new TabBarTemplate({
+      templates: tabs.map(tab => tab.template),
+      onTemplateSelect: () => undefined,
+    });
+    CarPlay.setRootTemplate(rootTemplate, false);
     CarPlay.enableNowPlaying(true);
-    home.refresh();
+    tabs.forEach(tab => tab.refresh());
   };
   CarPlay.registerOnConnect(onConnect);
   CarPlay.registerOnDisconnect(() => {

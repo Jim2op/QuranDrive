@@ -4,7 +4,8 @@ import type { ResumePoint } from '../player/resumeStore';
  * Ids for everything in the car menus.
  *
  * Lists:
- *   root | recent | surahs | reciters | bookmarks | stations | downloads | more
+ *   root (the Quran and Bookmarks tabs) | quran | bookmarks
+ *   recent | surahs | reciters | stations | downloads
  *   search/<query>
  *   surah/<surahId>                           reciters that recorded it
  *   reciter/<recitationId>                    surahs that can be streamed

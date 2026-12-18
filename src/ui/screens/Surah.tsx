@@ -241,7 +241,10 @@ export function Surah(props: { surahId: number; ayah?: number }) {
                 }}
               />
             )}
-            <Button label="Change" onPress={() => push({ name: 'stations' })} />
+            <Button
+              label="Change"
+              onPress={() => push({ name: 'settings', open: 'audio' })}
+            />
           </View>
         </View>
       )}
@@ -257,7 +260,7 @@ export function Surah(props: { surahId: number; ayah?: number }) {
         <Button
           small
           label={`Translation: ${translationLabel}`}
-          onPress={() => push({ name: 'translations' })}
+          onPress={() => push({ name: 'settings', open: 'translations' })}
         />
       </View>
     </View>

@@ -70,14 +70,20 @@ function launch() {
   };
 }
 
-it('opens on a home menu', async () => {
+it('opens on two tabs, Quran and Bookmarks', async () => {
   const { menu } = launch();
   expect((await menu.getMenu('root')).map(item => item.id)).toEqual([
-    'surahs',
-    'reciters',
+    'quran',
     'bookmarks',
+  ]);
+  // The Quran tab: reciters and translation audio, then every surah, each opening its reciters.
+  const quran = await menu.getMenu('quran');
+  expect(quran.slice(0, 2).map(item => item.id)).toEqual([
+    'reciters',
     'stations',
   ]);
+  expect(quran.filter(item => item.group === 'Surahs')).toHaveLength(114);
+  expect(quran[2]).toMatchObject({ id: 'surah/1', playable: false });
 });
 
 it('goes Home -> Surahs -> Surah -> Reciter, with only reciters that recorded it', async () => {
@@ -174,7 +180,7 @@ it('offers Resume first after a cold start, at the saved position', async () => 
   const menu = require('../src/car/menu') as typeof import('../src/car/menu');
   const player = require('react-native-track-player').default;
 
-  const [first] = await menu.getMenu('root');
+  const [first] = await menu.getMenu('quran');
   expect(first).toMatchObject({ id: 'resume', playable: true });
   await menu.play('resume');
   expect(player.skip).toHaveBeenCalledWith(2, 1234.56);
@@ -358,7 +364,7 @@ it('downloads a recited translation surah and plays it from the phone', async ()
   expect(translations.downloadedTranslationSurahs(2)).toEqual([18]);
 
   // The car offers it under Downloaded, with only the saved surah.
-  expect((await menu.getMenu('root')).map(item => item.id)).toContain(
+  expect((await menu.getMenu('quran')).map(item => item.id)).toContain(
     'downloads',
   );
   expect((await menu.getMenu('downloads')).map(item => item.id)).toEqual([

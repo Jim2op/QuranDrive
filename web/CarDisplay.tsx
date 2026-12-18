@@ -7,7 +7,7 @@ import {
   Text,
   View,
 } from 'react-native';
-import { getMenu, play, type MenuItem } from '../src/car/menu';
+import { getMenu, play, TABS, type MenuItem } from '../src/car/menu';
 import { savePosition } from '../src/player/playback';
 import { resumePoint } from '../src/player/resumeStore';
 import { bookmarks } from '../src/storage/bookmarks';
@@ -33,7 +33,7 @@ type Screen =
 
 export function CarDisplay() {
   const [connected, setConnected] = useState(true);
-  const [stack, setStack] = useState<Screen[]>([{ id: 'root', title: 'Home' }]);
+  const [stack, setStack] = useState<Screen[]>([TABS[0]]);
   const top = stack[stack.length - 1]!;
   const track = useActiveTrack();
 
@@ -51,7 +51,7 @@ export function CarDisplay() {
         <CarButton
           label="Turn on and connect"
           onPress={() => {
-            setStack([{ id: 'root', title: 'Home' }]);
+            setStack([TABS[0]]);
             setConnected(true);
           }}
         />
@@ -91,6 +91,27 @@ export function CarDisplay() {
         ) : (
           <View style={styles.barButton} />
         )}
+      </View>
+      <View style={styles.tabs} accessibilityRole="tablist">
+        {TABS.map(tab => {
+          const selected = stack[0]?.id === tab.id && top.id !== 'now-playing';
+          return (
+            <Pressable
+              key={tab.id}
+              onPress={() => setStack([tab])}
+              style={[styles.tab, selected && styles.tabSelected]}
+              accessibilityRole="tab"
+              accessibilityLabel={tab.title}
+              accessibilityState={{ selected }}
+            >
+              <Text
+                style={[styles.tabText, selected && styles.tabTextSelected]}
+              >
+                {tab.title}
+              </Text>
+            </Pressable>
+          );
+        })}
       </View>
       {top.id === 'now-playing' ? (
         <NowPlaying onSurahs={back} />
@@ -132,7 +153,7 @@ function MenuList(props: {
 
   useEffect(() => {
     load();
-    if (!['root', 'bookmarks', 'downloads'].includes(menuId)) return;
+    if (!['quran', 'bookmarks', 'downloads'].includes(menuId)) return;
     const stops = [
       resumePoint,
       favourites,
@@ -293,6 +314,21 @@ function CarButton(props: {
 }
 
 const styles = StyleSheet.create({
+  tabs: {
+    flexDirection: 'row',
+    borderBottomWidth: 1,
+    borderBottomColor: colours.border,
+  },
+  tab: {
+    flex: 1,
+    paddingVertical: 12,
+    alignItems: 'center',
+    borderBottomWidth: 3,
+    borderBottomColor: 'transparent',
+  },
+  tabSelected: { borderBottomColor: colours.accent },
+  tabText: { color: colours.muted, fontSize: 20, fontWeight: '700' },
+  tabTextSelected: { color: colours.accent },
   car: {
     width: 800,
     height: 480,

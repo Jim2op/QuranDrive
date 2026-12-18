@@ -22,10 +22,10 @@ export function Header(props: {
   subtitle?: string;
   back?: boolean;
 }) {
-  const { back } = useNavigation();
+  const { back, canGoBack } = useNavigation();
   return (
     <View style={styles.header}>
-      {props.back !== false && (
+      {props.back !== false && canGoBack && (
         <Pressable
           onPress={back}
           style={styles.back}

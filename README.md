@@ -3,11 +3,17 @@
 Quran audio streaming built for car displays: Apple CarPlay and Android Auto, with a companion
 phone app for reading, bookmarks, translations and downloads.
 
-In the car, Home has **Resume**, **Surahs**, **Reciters**, **Bookmarks** and **Translation audio**. Every path reaches audio
-in at most three taps: Surahs → surah → reciter, or Reciters → reciter → surah. Resume takes one.
+In the car there are two tabs, as on the phone: **Quran** and **Bookmarks** (a tab bar on CarPlay,
+root tabs on Android Auto). The Quran tab has **Resume**, then **Reciters**, **Translation audio** and
+**Downloaded**, then every surah. Audio is at most three taps away: surah → reciter, or Reciters →
+reciter → surah. Resume takes one.
 
-On the phone:
+On the phone there are two tabs, **Quran** and **Bookmarks**. Each keeps its own place; tapping the
+tab you are on goes back to its first screen.
 
+- **Quran tab**: what it plays and shows (reciter, translations under each ayah, translation audio),
+  then every surah with a search box. "Edit reciter & translations" opens one screen where all
+  three are changed; tap a line on the summary to open that one directly.
 - **Surahs**: a surah opens with its Arabic text and the chosen translations. Play it, or tap ▶ on an
   ayah to start there. "Change reciter" picks who recites, and that choice is remembered.
 - **Bookmarks**: ☆ on an ayah, a surah or a reciter. They are listed on the phone and in the car;
@@ -28,8 +34,7 @@ On the phone:
     ayah Quran.com lists for it is saved; any ayah file that goes missing streams instead. In the car,
     downloaded translations appear under Downloaded.
   - *Live*, MP3Quran's translation stations: continuous, so they cannot start at a chosen surah.
-  Neither replaces the recitation Resume point. On Android Auto, which shows at most four root tabs,
-  extra tabs go under More.
+  Neither replaces the recitation Resume point.
 - **Theme**: black and olive green (`src/ui/theme.ts`).
 - **Translations**: any number from Quran.com's list (126, in many languages), shown in the order
   picked. None leaves the Arabic on its own.
@@ -103,9 +108,10 @@ src/
               register.ios.ts      CarPlay ListTemplate + NowPlayingTemplate
               register.android.ts  Answers the Android Auto service
               search.ts       Voice requests
-  ui/         App.tsx         Phone app: screen stack, player bar
-              screens/        Home, SurahList, Surah, ReciterPicker, Reciters, Reciter,
-                              Bookmarks, Translations
+  ui/         App.tsx         Phone app: Quran and Bookmarks tabs, a screen stack per tab, player bar
+              choices.ts      The reciter, translations and translation audio in use
+              screens/        Quran, QuranSettings, Surah, ReciterPicker, Reciter,
+                              TranslationAudio, Bookmarks
 ios/QuranDrive/               CarSceneDelegate, PhoneSceneDelegate, entitlements, Info.plist
 android/.../car/              CarMediaService and its bridge to JS
 patches/                      Changes to react-native-track-player

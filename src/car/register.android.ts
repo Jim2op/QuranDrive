@@ -35,7 +35,6 @@ async function answer(request: CarMediaRequest) {
     items = await getMenu(parentId);
     // Android Auto shows the top level as tabs, which must open lists. Resume is also the first
     // row of Bookmarks, and Android offers its own resume control.
-    if (parentId === 'root') items = rootTabs(items);
   } catch (error) {
     console.warn('[android-auto]', error);
     // Opening this row asks for the same list again.
@@ -63,9 +62,8 @@ async function startCarMedia() {
       },
     );
     const refreshHome = () => {
-      CarMedia.notifyChildrenChanged('root');
+      CarMedia.notifyChildrenChanged('quran');
       CarMedia.notifyChildrenChanged('bookmarks');
-      CarMedia.notifyChildrenChanged('more');
     };
     resumePoint.subscribe(refreshHome);
     favourites.subscribe(refreshHome);
@@ -86,15 +84,4 @@ export function registerCar() {
     await startCarMedia();
     await new Promise<never>(() => undefined);
   });
-}
-
-/** Android Auto shows browsable root items as tabs, at most four. The rest go under More. */
-const MAX_TABS = 4;
-function rootTabs(items: MenuItem[]): MenuItem[] {
-  const tabs = items.filter(item => !item.playable);
-  if (tabs.length <= MAX_TABS) return tabs;
-  return [
-    ...tabs.slice(0, MAX_TABS - 1),
-    { id: 'more', title: 'More', playable: false },
-  ];
 }
