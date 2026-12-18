@@ -1,0 +1,22 @@
+{
+  "extends": "@react-native/typescript-config",
+  "compilerOptions": {
+    "moduleSuffixes": [
+      ".ios",
+      ".android",
+      ""
+    ],
+    "noUncheckedIndexedAccess": true
+  },
+  "include": [
+    "**/*.ts",
+    "**/*.tsx"
+  ],
+  "exclude": [
+    "**/node_modules",
+    "**/Pods",
+    "web",
+    "**/*.web.ts",
+    "**/*.web.tsx"
+  ]
+}

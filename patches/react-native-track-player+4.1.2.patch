@@ -1,0 +1,151 @@
+diff --git a/node_modules/react-native-track-player/android/src/main/java/com/doublesymmetry/trackplayer/module/MusicModule.kt b/node_modules/react-native-track-player/android/src/main/java/com/doublesymmetry/trackplayer/module/MusicModule.kt
+index b2409a0..5cb3e2e 100644
+--- a/node_modules/react-native-track-player/android/src/main/java/com/doublesymmetry/trackplayer/module/MusicModule.kt
++++ b/node_modules/react-native-track-player/android/src/main/java/com/doublesymmetry/trackplayer/module/MusicModule.kt
+@@ -169,15 +169,6 @@ class MusicModule(reactContext: ReactApplicationContext) : ReactContextBaseJavaM
+             return
+         }
+ 
+-        // prevent crash Fatal Exception: android.app.RemoteServiceException$ForegroundServiceDidNotStartInTimeException
+-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && AppForegroundTracker.backgrounded) {
+-            promise.reject(
+-                "android_cannot_setup_player_in_background",
+-                "On Android the app must be in the foreground when setting up the player."
+-            )
+-            return
+-        }
+-
+         // Validate buffer keys.
+         val bundledData = Arguments.toBundle(data)
+         val minBuffer =
+@@ -235,7 +226,10 @@ class MusicModule(reactContext: ReactApplicationContext) : ReactContextBaseJavaM
+         )
+ 
+         Intent(context, MusicService::class.java).also { intent ->
+-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
++            if (AppForegroundTracker.backgrounded) {
++                // Launched by Android Auto with the phone UI closed: a foreground service may not be
++                // started from here, so only bind. The service promotes itself once audio plays.
++            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                 context.startForegroundService(intent)
+             } else {
+                 context.startService(intent)
+@@ -545,7 +539,7 @@ class MusicModule(reactContext: ReactApplicationContext) : ReactContextBaseJavaM
+         if (verifyServiceBoundOrReject(callback)) return@launch
+ 
+         if (index >= 0 && index < musicService.tracks.size) {
+-            callback.resolve(Arguments.fromBundle(musicService.tracks[index].originalItem))
++            callback.resolve(Arguments.fromBundle(musicService.tracks[index].originalItem ?: Bundle()))
+         } else {
+             callback.resolve(null)
+         }
+@@ -585,7 +579,7 @@ class MusicModule(reactContext: ReactApplicationContext) : ReactContextBaseJavaM
+         callback.resolve(
+             if (musicService.tracks.isEmpty()) null
+             else Arguments.fromBundle(
+-                musicService.tracks[musicService.getCurrentTrackIndex()].originalItem
++                musicService.tracks[musicService.getCurrentTrackIndex()].originalItem ?: Bundle()
+             )
+         )
+     }
+diff --git a/node_modules/react-native-track-player/android/src/main/java/com/doublesymmetry/trackplayer/service/CarSession.kt b/node_modules/react-native-track-player/android/src/main/java/com/doublesymmetry/trackplayer/service/CarSession.kt
+new file mode 100644
+index 0000000..051b92c
+--- /dev/null
++++ b/node_modules/react-native-track-player/android/src/main/java/com/doublesymmetry/trackplayer/service/CarSession.kt
+@@ -0,0 +1,75 @@
++package com.doublesymmetry.trackplayer.service
++
++import android.net.Uri
++import android.os.Bundle
++import android.os.ResultReceiver
++import android.support.v4.media.session.MediaSessionCompat
++import android.support.v4.media.session.PlaybackStateCompat
++import com.doublesymmetry.kotlinaudio.players.BaseAudioPlayer
++import com.google.android.exoplayer2.Player
++import com.google.android.exoplayer2.ext.mediasession.MediaSessionConnector
++
++/**
++ * Added by patches/react-native-track-player+4.1.2.patch.
++ *
++ * Android Auto talks to exactly one MediaSession, and it must be the one that is really playing.
++ * KotlinAudio keeps that session private, so it is read by reflection here (the KotlinAudio version
++ * is pinned by RNTP 4.1.2) and shared with the app's MediaBrowserService. All access is on the main
++ * thread.
++ */
++object CarSession {
++    interface Listener {
++        fun onSessionReady(token: MediaSessionCompat.Token)
++        fun onPlayFromMediaId(mediaId: String)
++        fun onPlayFromSearch(query: String)
++    }
++
++    private var token: MediaSessionCompat.Token? = null
++
++    var listener: Listener? = null
++        set(value) {
++            field = value
++            token?.let { value?.onSessionReady(it) }
++        }
++
++    internal fun attach(player: BaseAudioPlayer) {
++        val session = player.privateField("mediaSession") as MediaSessionCompat
++        val connector = player.privateField("mediaSessionConnector") as MediaSessionConnector
++        connector.setPlaybackPreparer(preparer)
++        token = session.sessionToken
++        listener?.onSessionReady(session.sessionToken)
++    }
++
++    internal fun detach() {
++        token = null
++    }
++
++    private fun BaseAudioPlayer.privateField(name: String): Any? =
++        BaseAudioPlayer::class.java.getDeclaredField(name).apply { isAccessible = true }.get(this)
++
++    private val preparer = object : MediaSessionConnector.PlaybackPreparer {
++        override fun getSupportedPrepareActions(): Long =
++            PlaybackStateCompat.ACTION_PLAY_FROM_MEDIA_ID or
++                PlaybackStateCompat.ACTION_PLAY_FROM_SEARCH
++
++        // JS prepares the player itself when it handles the play command that follows.
++        override fun onPrepare(playWhenReady: Boolean) = Unit
++
++        override fun onPrepareFromMediaId(mediaId: String, playWhenReady: Boolean, extras: Bundle?) {
++            if (playWhenReady) listener?.onPlayFromMediaId(mediaId)
++        }
++
++        override fun onPrepareFromSearch(query: String, playWhenReady: Boolean, extras: Bundle?) {
++            if (playWhenReady) listener?.onPlayFromSearch(query)
++        }
++
++        override fun onPrepareFromUri(uri: Uri, playWhenReady: Boolean, extras: Bundle?) = Unit
++
++        override fun onCommand(
++            player: Player,
++            command: String,
++            extras: Bundle?,
++            cb: ResultReceiver?
++        ): Boolean = false
++    }
++}
+diff --git a/node_modules/react-native-track-player/android/src/main/java/com/doublesymmetry/trackplayer/service/MusicService.kt b/node_modules/react-native-track-player/android/src/main/java/com/doublesymmetry/trackplayer/service/MusicService.kt
+index afa6b0f..ed6d4f8 100644
+--- a/node_modules/react-native-track-player/android/src/main/java/com/doublesymmetry/trackplayer/service/MusicService.kt
++++ b/node_modules/react-native-track-player/android/src/main/java/com/doublesymmetry/trackplayer/service/MusicService.kt
+@@ -160,6 +160,7 @@ class MusicService : HeadlessJsTaskService() {
+         player.automaticallyUpdateNotificationMetadata = automaticallyUpdateNotificationMetadata
+         observeEvents()
+         setupForegrounding()
++        CarSession.attach(player)
+     }
+ 
+     @MainThread
+@@ -800,6 +801,7 @@ class MusicService : HeadlessJsTaskService() {
+     override fun onDestroy() {
+         super.onDestroy()
+         if (::player.isInitialized) {
++            CarSession.detach()
+             player.destroy()
+         }
+ 
